@@ -18,6 +18,7 @@ module.exports = (options) => {
     prepare(result) {
       const importAliases = [];
       const definitions = {};
+      const definitionSources = new Map();
 
       return {
         Once(root, postcss) {
@@ -42,13 +43,14 @@ module.exports = (options) => {
                     const [, /*match*/ theirName, myName = theirName] = tokens;
                     const importedName = createImportedName(myName);
                     definitions[myName] = importedName;
+                    definitionSources.set(myName, atRule.source);
                     return { theirName, importedName };
                   } else {
                     throw new Error(`@import statement "${alias}" is invalid!`);
                   }
                 });
 
-              importAliases.push({ path, imports });
+              importAliases.push({ path, imports, source: atRule.source });
 
               atRule.remove();
 
@@ -83,6 +85,7 @@ module.exports = (options) => {
               value,
               definitions
             );
+            definitionSources.set(key, atRule.source);
 
             atRule.remove();
           });
@@ -100,6 +103,7 @@ module.exports = (options) => {
             postcss.decl({
               value: definitions[key],
               prop: key,
+              source: definitionSources.get(key),
               raws: { before: "\n  " },
             })
           );
@@ -108,6 +112,7 @@ module.exports = (options) => {
           if (exportDeclarations.length > 0) {
             const exportRule = postcss.rule({
               selector: ":export",
+              source: exportDeclarations[0].source,
               raws: { after: "\n" },
             });
 
@@ -117,9 +122,10 @@ module.exports = (options) => {
           }
 
           /* Add import rules */
-          importAliases.reverse().forEach(({ path, imports }) => {
+          importAliases.reverse().forEach(({ path, imports, source }) => {
             const importRule = postcss.rule({
               selector: `:import(${path})`,
+              source,
               raws: { after: "\n" },
             });
 
@@ -127,6 +133,7 @@ module.exports = (options) => {
               importRule.append({
                 value: theirName,
                 prop: importedName,
+                source,
                 raws: { before: "\n  " },
               });
             });
