@@ -15,6 +15,24 @@ describe("constants", () => {
   it("should export a constant", () =>
     test("@value red blue;", ":export {\n  red: blue\n}"));
 
+  it("keeps source locations on generated ICSS rules and declarations", async () => {
+    const root = postcss.parse('@value tone as shade from "./theme.css";', {
+      from: "entry.css",
+    });
+    const other = postcss.parse("\n@value accent: red;", { from: "other.css" });
+    const importSource = root.first.source;
+    const valueSource = other.first.source;
+    root.append(other.first);
+    await postcss([plugin]).process(root, { from: "entry.css" });
+
+    const [imports, exports] = root.nodes;
+    expect(imports.source).toBe(importSource);
+    expect(imports.first.source).toBe(importSource);
+    expect(exports.source).toBe(importSource);
+    expect(exports.first.source).toBe(importSource);
+    expect(exports.last.source).toBe(valueSource);
+  });
+
   it("gives a warnings when there is no semicolon between lines", async () => {
     const input = "@value red blue\n@value green yellow";
     const processor = postcss([plugin]);
